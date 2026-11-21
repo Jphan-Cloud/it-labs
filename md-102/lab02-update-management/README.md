@@ -162,6 +162,99 @@ Two update rings were created. Every setting is identical between them **except 
 ![Update rings list showing both rings Running with their deferral values](screenshots/02g-both-rings-list.png)
 *`Devices → Windows updates → Update rings`. Both rings in **Running** state for Quality and Feature pipelines. The deferral columns (Quality deferral 0d/7d, Feature deferral 0d/30d) are the only differences — the matched-pair design means any divergence seen on the devices in Phase 4 is attributable to the ring policy.*
 
+### Phase 3 – Feature Update Policy (the hold-back demo) ✅
+
+**Intune → Devices → Manage updates → Windows updates → Feature updates → + Create → Create feature update policy**
+
+Where update rings carry the *timing* of updates (deferrals), feature update policies carry the *destination* — which Windows feature version devices should land on. They answer one question: **"what version should this ring's devices be running?"**
+
+Policy behavior at boundaries:
+
+| Device state relative to target | Policy action |
+|----|----|
+| Device version **behind** target | Push device forward to target (respecting the ring's feature deferral) |
+| Device version **at** target | Nothing — device already compliant |
+| Device version **past** target | Nothing — FUPs do **not** downgrade; device reported as beyond target |
+
+This last behavior — the non-destructive property — is what this phase is designed to prove.
+
+#### Rationale for the two targets
+
+26H2 is the current latest Windows 11 feature release at the time of this lab. A straightforward "pilot gets 26H2 first, broad gets it later" demo therefore produces nothing observable because both devices are already on 26H2. Instead, this lab uses a realistic enterprise scenario: **the Pilot ring is held back to 25H2** to simulate an application compatibility hold (common in finance/healthcare/manufacturing when a critical vendor app isn't certified on the latest Windows version yet). This produces an observable "device beyond target version" state on LAB-02 and proves the policy is safe against devices already past target.
+
+| Policy | Target version | Assigned ring | Expected device behavior |
+|----|----|----|----|
+| `FUP_Pilot` | Windows 11, version **25H2** | `SG-Updates-Pilot` (LAB-02) | Beyond target (device on 26H2) — no action, non-destructive proof |
+| `FUP_Broad` | Windows 11, version **26H2** | `SG-Updates-Broad` (LAB-01) | At target — no action needed |
+
+Rollout options: **Make update available as soon as possible** for both. Alternatives not used here, but exam-relevant: *Make update available on a specific date* (cutover for change windows) and *Make update available gradually* (staggered start/end dates for large fleets).
+
+> **Supported-version check (good habit):** Intune shows a **Support End Date** column on the Feature updates list — Microsoft's servicing end date for each pinned version. 25H2 ended 10/9/2028; 26H2 ends 10/8/2029. Always check this column before pinning; deploying an unsupported version is a compliance risk.
+
+#### FUP_Pilot build
+
+![FUP_Pilot assignment to SG-Updates-Pilot](screenshots/03b-fup-pilot-assignment.png)
+*Assignments tab: Included group `SG-Updates-Pilot`, Active, 1 device, 0 users. No excluded groups, no filter.*
+
+![FUP_Pilot review and create summary](screenshots/03c-fup-pilot-review.png)
+*Review + create summary. `Rollout options: ImmediateStart` is the backend name for "Make update available as soon as possible" — same thing, different label on this page.*
+
+#### FUP_Broad build
+
+![FUP_Broad assignment after fixing the included/excluded groups swap](screenshots/03d-fup-broad-assignment.png)
+*Assignments tab for FUP_Broad after fixing the included/excluded groups swap (see Issue #3). Included: `SG-Updates-Broad`, Active, 1 device.*
+
+#### Both FUPs — the hero shot
+
+![Feature updates list showing FUP_Broad pinned to 26H2 and FUP_Pilot pinned to 25H2](screenshots/03f-both-fups-list.png)
+*`Devices → Windows updates → Feature updates`. Both FUPs in state **In progress** (initial evaluation). FUP_Broad targeting Windows 11, version 26H2 (support end 10/8/2029); FUP_Pilot targeting Windows 11, version 25H2 (support end 10/9/2028). The differentiated targeting is the point.*
+
+#### Proof the policies reached the devices — device-side
+
+A manual sync was triggered on LAB-02 from **Settings → Accounts → Access work or school → Managed by Jphan Labs → Info → Sync** (the "Sync" button under *Device sync status*), then Windows Update settings were inspected.
+
+![Advanced options showing two settings locked by organization policy](screenshots/03g-lab02-advanced-options-managed.png)
+*`Settings → Windows Update → Advanced options` on LAB-02. Two settings are explicitly greyed as **"This setting isn't available due to your organization's policy"** — `Receive updates for other Microsoft products: On` and `Get me up to date: Off` — matching the ring's `Microsoft product updates: Allow` and `Pre-release builds: Not Configured` settings. The phrase "isn't available due to your organization's policy" is the fingerprint of an Intune ring policy applied to the device.*
+
+![Optional updates gated by ring policy](screenshots/03g2-lab02-optional-updates-gated.png)
+*Bonus observation — `Advanced options → Optional updates` lists a 2026-11 Preview quality update (KB5132057) and a .NET Framework Preview update available, but the **Download & install** button is greyed until a checkbox is selected. This is the ring policy actively gating update delivery: the device sees updates but won't auto-install them, which is exactly the behavior `Auto install at maintenance time` combined with `Option to pause: Disable` is supposed to produce.*
+
+![Policies set on your device - top half showing ring settings](screenshots/03h-lab02-configured-policies-top.png)
+![Policies set on your device - bottom half showing deferral and deadline settings](screenshots/03h2-lab02-configured-policies-bottom.png)
+*`Settings → Windows Update → Advanced options → Configured update policies`. This is Windows 11's modern view of every Intune policy pushed to the device. Every ring setting from URing_Pilot maps to a row with its MDM-pushed value — see the mapping table below.*
+
+**Device-side policy audit — every ring setting present:**
+
+| Policy on device | Value | Ring setting source |
+|----|----|----|
+| Get updates for other Microsoft products | 1 (Enabled) | Microsoft product updates: **Allow** |
+| Do not include drivers with Windows Updates | 0 (Disabled) | Windows drivers: **Allow** |
+| Remove access to 'Pause updates' feature | 1 (Enabled) | Option to pause: **Disable** |
+| Disable automatic restarts before deadline (Feature / Quality Updates) | 0 / 0 | Auto reboot before deadline: **Yes** |
+| Configure automatic updates | 1 (Auto install at maintenance window, notify to schedule restart) | Automatic update behavior: **Auto install at maintenance time** |
+| Display options for update notifications | 0 (Default) | Change notification update level: **Default** |
+| **Select when quality updates are received** | **0 day(s)** | **Quality update deferral: 0** |
+| **Select when preview builds and feature updates are received** | **0 day(s)** | **Feature update deferral: 0** |
+| Enable deadline for automatic updates and restarts (Quality / Feature) | 2 / 2 day(s) | Deadline for quality / feature updates: **2** |
+| Enable grace period for automatic restart deadline (Quality Updates) | 1 day(s) | Grace period: **1** |
+| Set when Active Hours start | 8:00 AM | Active hours start: **8 AM** |
+| Set when Active Hours end | 5:00 PM | Active hours end: **5 PM** |
+
+Every URing_Pilot setting is present on the device with the correct value. A `Managed Feature updates: 0 (Disabled)` row of type **Cloud** is also listed — this is the Autopatch-managed status flag (not applicable here) and is separate from our FUP. `Enable Hotpatching when available: 1 (Enabled)` is also enabled by the tenant automatically, independent of this lab's policies.
+
+> **Where the Feature Update target version lives:** Microsoft does not currently surface the FUP target version as its own named row in the `Configured update policies` view on Win 11 26H2. The pin takes effect at the Intune service level (reflected in the FUP report in the next section) rather than being advertised on the device-side policy audit page.
+
+#### Proof the policies reached the devices — Intune-side
+
+![Monitor tab showing zero errors and zero conflicts across all ring and FUP state](screenshots/03i-monitor-tab-no-errors.png)
+*`Devices → Windows updates → Monitor`. **Autopatch management status → Managed by cloud policies: 2** confirms both LAB-01 and LAB-02 are governed by cloud-delivered policies (the FUPs). All "Devices with error / conflict" counters are **0** across Feature update policies, Expedited quality update policies, and Driver update policies — the ring + FUP configuration is healthy.*
+
+![Feature update report for FUP_Pilot showing zero items — the non-destructive proof](screenshots/03j-fup-pilot-report-zero-items.png)
+*`Reports → Windows updates → Reports → Windows Feature Update Report`, filtered to **FUP_Pilot**. The result is **0 items found** across every tracked state (In progress / Success / Error / Rollback / Cancelled / On hold). **This empty state IS the non-destructive proof.** The report tracks devices actively moving through a deployment. LAB-02 is on 26H2, which is beyond the 25H2 pin target, so the policy correctly takes no action and the device is not counted in any state. The hold-back policy applied cleanly without downgrading the device.*
+
+![Feature update device readiness report showing prerequisite requirement](screenshots/03k-fup-readiness-report-prereqs.png)
+*`Reports → Windows updates → Reports → Windows Feature Update Device Readiness Report`. The banner at top makes the prerequisite explicit: this richer per-device report requires the **Windows diagnostic data connector** and **Windows license verification** to be enabled at the tenant level. This lab deliberately does not enable those — the "0 items" FUP report is sufficient proof that the policy applied non-destructively, and enabling diagnostic data would require 24–48 hours for data to populate on a trial tenant that expires in 15 days.*
+
 ---
 
 ## Issues & Fixes
@@ -186,29 +279,29 @@ Two update rings were created. Every setting is identical between them **except 
 
 **Lesson:** Toggle pills in the Intune admin center don't always provide strong visual feedback for the currently selected side. The Review + create summary is the source of truth — always scan it before committing.
 
+### #3 — FUP_Broad group landed in Excluded instead of Included
+
+**Symptom:** On the FUP_Broad Assignments tab, `SG-Updates-Broad` was added under **Excluded groups** (the Add groups button at the bottom of the page) instead of **Included groups** (the Add groups button at the top).
+
+**Cause:** Easy miss — both sections carry a near-identical `+ Add groups` button, and the Included section's button looks nearly identical to the Excluded section's. The cursor landed on the lower one.
+
+**Impact if committed:** The policy would include nothing and exclude `SG-Updates-Broad`, effectively applying to zero devices. Silent misconfiguration.
+
+**Fix:** Clicked **Remove** next to `SG-Updates-Broad` in the Excluded section, scrolled up, clicked the **+ Add groups** button in the Included section, re-added the group.
+
+**Lesson:** The Include/Exclude layout on Intune assignment blades is visually ambiguous. Always verify on the Review page that your group ends up in the correct section — `Included groups` with Status `Active` is the only valid outcome.
+
 ---
 
 ## Verification tasks still to do (Phase 4)
 
-These are planned for a later session once Microsoft publishes a quality or feature update that both devices can pick up:
+These are planned for a later session once Microsoft publishes a quality update that both devices can pick up (likely the next Patch Tuesday):
 
-- [ ] Force a sync on LAB-02 and confirm the ring policy registers in `Settings → Windows Update → Advanced options` (pause control disabled, deferral values reflected)
 - [ ] Confirm `UsoClient StartScan` / `wuauclt /detectnow` trigger the ring policy on both VMs
-- [ ] When the next quality update arrives: verify LAB-02 receives it first, LAB-01 lags by 7 days
-- [ ] Exercise the **Pause ▼** control on URing_Broad and confirm the device honors the pause
-- [ ] Decide on the Phase 3 feature update policy approach (see below)
-
-## Next up — Phase 3 (planned)
-
-**Feature update policy** at `Devices → Windows updates → Feature updates`.
-
-At the time of this writeup, Windows 11 **26H2** is already the current latest feature release, which complicates a straightforward "pilot gets 26H2 first, broad gets it later" demo because there's no newer version to move to. Three options under consideration:
-
-1. **Pin both rings to 26H2** — demonstrates the policy mechanics but no observable device change
-2. **Pin LAB-02 (Pilot) to 25H2** — tests the "hold a device back" scenario and intentionally produces the *Device beyond target version* state, which is itself an exam-relevant edge case
-3. **Skip the feature update policy** — focus the lab on quality update rings only
-
-Leaning toward option 2 for exam coverage of the "hold back" scenario.
+- [ ] When the next quality update arrives: verify LAB-02 (Pilot ring, 0-day deferral) receives it first, LAB-01 (Broad ring, 7-day deferral) lags by 7 days
+- [ ] Exercise the **Pause ▼** control on URing_Broad and confirm the device honors the pause for both Quality and Feature pipelines independently
+- [ ] Capture `winver` on LAB-02 before and after any quality update to verify the build number changed as the ring timing dictates
+- [ ] If circumstances allow, test the **Uninstall ▼** control to roll back the last quality update
 
 ---
 
@@ -220,3 +313,8 @@ Leaning toward option 2 for exam coverage of the "hold back" scenario.
 - **Pre-release builds / Servicing channel** — General Availability is default; Windows Insider channels are only for Insider testing and should not be the answer for production ring questions
 - **Active hours + Deadline settings** — Microsoft's recommended approach for balancing patch compliance with user disruption; `Auto reboot before deadline: Yes` is the modern default
 - **Enrollment Status Page did not require reconfiguration** — a policy-in-depth point: the ESP from Lab 01 continues to work for LAB-02's redeployment because it is assigned to `SG-Autopilot-Devices`, which is dynamic. New ring policies do not interfere with enrollment policies.
+- **Feature update policies are non-destructive** — Intune FUPs will push a device forward to the target version but will never downgrade. A device past the target is reported as beyond target and the policy takes no action. This is the safety property proven by the `0 items found` state in the Phase 3 FUP report.
+- **Support End Date** on the Feature updates list is the servicing cutoff for each pinned version — a critical admin check before deploying a pinned version. Deploying an unsupported version is a compliance risk.
+- **Device-side vs Intune-side proof of policy application** — the device-side `Configured update policies` view and the Intune-side `Monitor` + `Reports` are both authoritative in different ways. The device view proves the policy reached the endpoint; the Intune view proves the service has registered the device as compliant with the policy. Both should agree for a healthy deployment.
+- **Diagnostic data prerequisites** — richer FUP reports (Device Readiness, Compatibility Risks) require the tenant to have enabled the Windows diagnostic data connector and Windows license verification. This is a prerequisite dependency worth understanding for the exam and for production deployments.
+- **Autopilot multi-phase release vs classic FUP + Update Rings** — Microsoft's newer Autopilot multi-phase release construct packages pilot/fast/broad phases into a single object. This lab deliberately uses the classic two-object approach (one FUP per ring + one Update ring per ring) because it demonstrates more of the exam blueprint and produces cleaner matched-pair proof shots.
