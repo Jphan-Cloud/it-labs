@@ -17,13 +17,14 @@ This lab builds that two-ring pattern in Intune and uses the two Autopilot VMs f
 ## Architecture
 
 ```mermaid
-flowchart LR
-    MS[Microsoft<br/>Update servers] --> Pilot[URing_Pilot<br/>0-day deferral]
-    MS -. 7-day quality<br/>30-day feature .-> Broad[URing_Broad]
-    Pilot -->|LAB-02| P1[Pilot device<br/>Canary]
-    Broad -->|LAB-01| B1[Broad device<br/>Delayed]
-    P1 -. bad patch detected .-> Pause[⏸ Pause Broad ring<br/>before deferral expires]
-    Pause --> Broad
+flowchart TD
+    MS[Microsoft Update servers]
+    MS --> Pilot[URing_Pilot<br/>0-day deferrals]
+    MS --> Broad[URing_Broad<br/>7-day quality · 30-day feature]
+    Pilot --> LAB02[LAB-02<br/>canary]
+    Broad --> LAB01[LAB-01<br/>delayed]
+    LAB02 -. bad patch detected .-> Pause[⏸ Pause URing_Broad<br/>before deferral expires]
+    Pause -. intervention .-> Broad
 ```
 
 | Component | Role in this lab |
