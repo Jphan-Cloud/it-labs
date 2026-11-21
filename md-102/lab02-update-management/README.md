@@ -1,6 +1,6 @@
 # Lab 02 – Update Management with Intune Update Rings
 
-![Status](https://img.shields.io/badge/status-in%20progress-yellow) ![Platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![Intune](https://img.shields.io/badge/Microsoft-Intune-0078D4)
+![Status](https://img.shields.io/badge/status-complete-brightgreen) ![Platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![Intune](https://img.shields.io/badge/Microsoft-Intune-0078D4)
 
 ## Business Scenario
 
@@ -294,15 +294,27 @@ Every URing_Pilot setting is present on the device with the correct value. A `Ma
 
 ---
 
-## Verification tasks still to do (Phase 4)
+## Scope and known limitations
 
-These are planned for a later session once Microsoft publishes a quality update that both devices can pick up (likely the next Patch Tuesday):
+This lab is scoped to **policy configuration, assignment, and verification of policy application to devices**. Timing-based verification of actual update delivery across rings and exercise of operator controls (Pause / Resume / Uninstall) are not included and would require conditions outside the trial tenant's lifespan.
 
-- [ ] Confirm `UsoClient StartScan` / `wuauclt /detectnow` trigger the ring policy on both VMs
-- [ ] When the next quality update arrives: verify LAB-02 (Pilot ring, 0-day deferral) receives it first, LAB-01 (Broad ring, 7-day deferral) lags by 7 days
-- [ ] Exercise the **Pause ▼** control on URing_Broad and confirm the device honors the pause for both Quality and Feature pipelines independently
-- [ ] Capture `winver` on LAB-02 before and after any quality update to verify the build number changed as the ring timing dictates
-- [ ] If circumstances allow, test the **Uninstall ▼** control to roll back the last quality update
+### What this lab verifies
+
+- Both update rings (`URing_Pilot`, `URing_Broad`) created with matched-pair settings — identical except the two deferral values — and both in **Running** state for Quality and Feature pipelines
+- Both feature update policies (`FUP_Pilot`, `FUP_Broad`) created and pinned to differentiated targets (25H2 hold-back vs 26H2 current) and assigned to the correct rings
+- Every ring setting is pushed to LAB-02 as shown in the device-side `Configured update policies` view (full policy-to-setting mapping table above)
+- Intune `Monitor` tab shows **0 errors** and **0 conflicts** across all policy types
+- `FUP_Pilot` report returns **0 items**, confirming the non-destructive property for a device beyond the pinned target (the entire hold-back claim)
+- `Advanced options → Optional updates` on LAB-02 shows November 2026 preview updates offered but not auto-installed — the ring's `Auto install at maintenance time` + `Option to pause: Disable` combination correctly gating delivery
+
+### What is not exercised in this lab
+
+- **Pause / Resume operator behavior** — the per-pipeline (Quality / Feature) `Pause ▼` and `Resume ▼` controls on URing_Broad are documented in the rings overview screenshot (`02d`) but not clicked through. These controls are independent of the policy configuration this lab proves.
+- **Uninstall ▼ rollback** — only meaningful after a quality update has installed on a device, which did not occur during the lab.
+- **Patch Tuesday timing proof** — verifying LAB-02 (Pilot, 0-day deferral) receives the next Patch Tuesday quality update 7 days before LAB-01 (Broad, 7-day deferral). The next Patch Tuesday (2026-12-09) falls after the 30-day trial tenant's expiration (2026-12-06), so this timing proof is not reachable within this tenant's lifespan.
+- **Device Readiness / Compatibility Risks reports** — require the Windows diagnostic data connector enabled at the tenant level, which takes 24–48 hours to populate and would consume the remaining trial window.
+
+A follow-up addendum covering operator actions and timing proof would be appropriate if the lab is re-run on a renewed tenant.
 
 ---
 
