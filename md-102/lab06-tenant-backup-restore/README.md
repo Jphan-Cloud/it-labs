@@ -20,7 +20,7 @@ The backup is JSON for policies and CSV for identity, small enough to store in a
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[JphanLabs tenant<br/>Entra + Intune] -->|Microsoft Graph API<br/>beta endpoint| B[Admin PC<br/>PowerShell 5.1]
     B --> C[IntuneManagement tool<br/>GUI bulk export]
     B --> D[Microsoft.Graph<br/>PowerShell SDK]
